@@ -5,6 +5,9 @@ on:
     paths:
       - 'app/course_builder.py'
       - 'app/course_builder_views.py'
+      - 'app/course_bulk_settings.py'
+      - 'app/test_course_bulk_settings.py'
+      - 'app/templates/labtech/bulk_content_settings.html'
       - 'app/templates/labtech/manage_course_content.html'
       - 'app/templates/labtech/partials/course_builder_*.html'
       - 'app/static/labtech/js/course-builder.js'
@@ -17,6 +20,9 @@ on:
     paths:
       - 'app/course_builder.py'
       - 'app/course_builder_views.py'
+      - 'app/course_bulk_settings.py'
+      - 'app/test_course_bulk_settings.py'
+      - 'app/templates/labtech/bulk_content_settings.html'
       - 'app/templates/labtech/manage_course_content.html'
       - 'app/templates/labtech/partials/course_builder_*.html'
       - 'app/static/labtech/js/course-builder.js'
@@ -47,7 +53,7 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Validate Python and browser script syntax
         run: |
-          python -m py_compile app/course_builder.py app/course_builder_views.py app/views.py app/urls.py app/test_course_builder.py
+          python -m py_compile app/course_builder.py app/course_builder_views.py app/course_bulk_settings.py app/views.py app/urls.py app/test_course_builder.py app/test_course_bulk_settings.py
           node --check app/static/labtech/js/course-builder.js
       - name: Run instructor course builder tests
-        run: python manage.py test app.test_course_builder app.test_content_repairs app.test_course_learning_outcomes --settings=app.test_settings -v 2
+        run: python manage.py test app.test_course_builder app.test_course_bulk_settings app.test_content_repairs app.test_course_learning_outcomes --settings=app.test_settings -v 2

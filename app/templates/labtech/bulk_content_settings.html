@@ -1,0 +1,185 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Bulk Content Settings — {{ course.title }}{% endblock %}
+
+{% block labtech_extra_head %}
+<style>
+    .bulk-settings-page { max-width: 1100px; margin: 0 auto; padding: 1rem; color: var(--lt-text); }
+    .bulk-settings-card { background: var(--lt-surface); border: 1px solid var(--lt-border); border-radius: .75rem; padding: 1.25rem; margin-bottom: 1rem; }
+    .bulk-settings-card h2 { font-size: 1.2rem; margin-bottom: .75rem; }
+    .bulk-settings-help { color: var(--lt-muted); }
+    .bulk-settings-list { max-height: 350px; overflow-y: auto; border: 1px solid var(--lt-border); border-radius: .5rem; }
+    .bulk-settings-row { display: flex; align-items: flex-start; gap: .75rem; padding: .7rem 1rem; border-bottom: 1px solid var(--lt-border); }
+    .bulk-settings-row:last-child { border: none; }
+    .bulk-settings-row small { display: block; color: var(--lt-muted); }
+    .bulk-settings-field { display: grid; grid-template-columns: minmax(200px,1fr) minmax(180px,1fr); gap: .75rem; align-items: center; border-top: 1px solid var(--lt-border); padding: 1rem 0; }
+    .bulk-settings-field:first-child { border-top: none; }
+    .bulk-settings-field label { margin: 0; }
+    .bulk-settings-page input:focus-visible, .bulk-settings-page select:focus-visible, .bulk-settings-page button:focus-visible { outline: 3px solid var(--lt-primary); outline-offset: 2px; }
+    .bulk-settings-page .form-control, .bulk-settings-page .form-select { background-color: var(--lt-surface); color: var(--lt-text); border-color: var(--lt-border); }
+    .bulk-settings-page .form-check-input { border-color: var(--lt-border); }
+    @media (max-width: 700px) {
+      .bulk-settings-page { padding: .5rem; }
+      .bulk-settings-card { padding: 1rem; }
+      .bulk-settings-field { grid-template-columns: 1fr; gap: .5rem; }
+      .bulk-settings-actions > * { width: 100%; }
+    }
+</style>
+{% endblock %}
+
+{% block labtech_content %}
+<div class="bulk-settings-page">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h1 class="h3 mb-1">Bulk Content Settings</h1>
+      <p class="bulk-settings-help mb-0">{{ course.title }} · Change shared settings without editing items one at a time.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'manage_course_content' course.id %}">Back to Course Content</a>
+  </div>
+
+  <form method="get" class="bulk-settings-card" id="bulkSettingsFilter">
+    <h2>1. Choose content to configure</h2>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label for="bulkContentType" class="form-label">Content type</label>
+        <select id="bulkContentType" class="form-select" name="content_type" onchange="this.form.submit()">
+          {% for option in types %}
+          <option value="{{ option.value }}" {% if option.selected %}selected{% endif %}>{{ option.label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label for="bulkChapter" class="form-label">Chapter (optional)</label>
+        <select id="bulkChapter" class="form-select" name="chapter" onchange="this.form.submit()">
+          {% for option in chapters %}
+          <option value="{{ option.id }}" {% if option.selected %}selected{% endif %}>{{ option.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if kind != 'all' %}
+      <div class="col-12">
+        <label for="bulkCopyFrom" class="form-label">Copy settings from an existing {{ kind }} (optional)</label>
+        <select id="bulkCopyFrom" class="form-select" name="copy_from" onchange="this.form.submit()">
+          <option value="">Set values manually</option>
+          {% for item in source_items %}
+          <option value="{{ item.id }}" {% if item.selected %}selected{% endif %}>{{ item.title }}</option>
+          {% endfor %}
+        </select>
+        <div class="form-text bulk-settings-help">Selecting a source pre-fills and checks its type-specific settings below. Dates stay unchecked so they are not accidentally copied across chapters.</div>
+      </div>
+      {% endif %}
+    </div>
+    <p class="bulk-settings-help mt-3 mb-0">{{ count }} matching item{{ count|pluralize }}. Selecting "All types" exposes only settings supported by every type.</p>
+    <noscript><button type="submit" class="btn btn-outline-primary mt-3">Filter activities</button></noscript>
+  </form>
+
+  <form method="post" class="bulk-settings-card">
+    {% csrf_token %}
+    <input type="hidden" name="content_type" value="{{ kind }}">
+    <input type="hidden" name="chapter" value="{{ chapter_id }}">
+    <h2>2. Choose which activities receive changes</h2>
+    <div class="mb-3">
+      <div class="form-check mb-2">
+        <input class="form-check-input" type="radio" id="targetAll" name="target" value="all" {% if target == 'all' %}checked{% endif %}>
+        <label class="form-check-label" for="targetAll">All {{ count }} matching activities</label>
+      </div>
+      <div class="form-check">
+        <input class="form-check-input" type="radio" id="targetSelected" name="target" value="selected" {% if target == 'selected' %}checked{% endif %}>
+        <label class="form-check-label" for="targetSelected">Only checked activities below</label>
+      </div>
+    </div>
+    {% if rows %}
+    <div class="bulk-settings-list" role="group" aria-label="Choose individual activities">
+      {% for item in rows %}
+      <label class="bulk-settings-row" for="item-{{ forloop.counter }}">
+        <input class="form-check-input mt-1 bulk-item-checkbox" type="checkbox" name="items" id="item-{{ forloop.counter }}" value="{{ item.key }}" {% if item.checked %}checked{% endif %}>
+        <span><strong>{{ item.title }}</strong><small>{{ item.type }} · {{ item.chapter }}</small></span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="d-flex gap-2 mt-2">
+      <button class="btn btn-sm btn-outline-secondary" type="button" onclick="document.querySelectorAll('.bulk-item-checkbox').forEach(el => el.checked = true); document.getElementById('targetSelected').checked = true;">Select all individually</button>
+      <button class="btn btn-sm btn-outline-secondary" type="button" onclick="document.querySelectorAll('.bulk-item-checkbox').forEach(el => el.checked = false);">Clear selection</button>
+    </div>
+    {% else %}
+    <p class="bulk-settings-help">No activities match this filter.</p>
+    {% endif %}
+
+    <h2 class="mt-4">3. Choose settings to apply</h2>
+    <p class="bulk-settings-help">You can change <strong>one setting, several settings, or all settings</strong>. Only checked settings are written; everything unchecked stays unchanged. A checked, blank date clears that date.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3" role="group" aria-label="Bulk select settings">
+      <button class="btn btn-sm btn-outline-primary" type="button" id="bulkSelectAllSettings">Select all settings</button>
+      <button class="btn btn-sm btn-outline-secondary" type="button" id="bulkClearSettings">Clear selected settings</button>
+      <span class="bulk-settings-help ms-md-2" id="bulkSettingsCount" role="status" aria-live="polite">{{ selected_setting_count }} of {{ settings|length }} settings selected</span>
+    </div>
+    <p class="bulk-settings-help small">Selecting all checks every option; choose a value for each checked option before saving. You can uncheck any option, including one copied from another activity.</p>
+    {% for setting in settings %}
+    <div class="bulk-settings-field">
+      <label for="apply-{{ setting.name }}" class="form-check-label">
+        <input class="form-check-input me-2 bulk-setting-apply" type="checkbox" name="apply_{{ setting.name }}" id="apply-{{ setting.name }}" {% if setting.checked %}checked{% endif %}>
+        <span class="fw-semibold">Apply:</span> <strong>{{ setting.label }}</strong>
+      </label>
+      <div>
+        {% if setting.kind == 'bool' %}
+          <select class="form-select" name="value_{{ setting.name }}" aria-label="{{ setting.label }} value">
+            <option value="">Choose Yes or No</option>
+            <option value="true" {% if setting.value == 'true' %}selected{% endif %}>Yes</option>
+            <option value="false" {% if setting.value == 'false' %}selected{% endif %}>No</option>
+          </select>
+        {% elif setting.kind == 'choice' %}
+          <select class="form-select" name="value_{{ setting.name }}" aria-label="{{ setting.label }} value">
+            <option value="">Choose a setting</option>
+            {% for value, label in setting.choices %}
+            <option value="{{ value }}" {% if setting.value == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        {% elif setting.kind == 'date' %}
+          <input class="form-control" type="datetime-local" name="value_{{ setting.name }}" aria-label="{{ setting.label }} value" value="{{ setting.value }}">
+        {% else %}
+          <input class="form-control" type="number" name="value_{{ setting.name }}" min="{{ setting.minimum }}" max="{{ setting.maximum }}" step="1" aria-label="{{ setting.label }} value" value="{{ setting.value }}" placeholder="{% if setting.kind == 'optional_number' %}Leave blank to clear{% else %}Enter a number{% endif %}">
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+
+    {% if kind == 'lab' %}
+    <p class="bulk-settings-help">Lab lifetime and duration must remain consistent: timed labs need a duration; persistent labs must have no duration. Configuration changes are blocked when student VM sessions exist.</p>
+    {% elif kind == 'pbqactivity' %}
+    <p class="bulk-settings-help">PBQ attempts and answer-release settings cannot be changed once a student has started a PBQ.</p>
+    {% elif kind == 'filesubmissionactivity' %}
+    <p class="bulk-settings-help">Assignment maximum scores cannot be changed in bulk after submissions exist.</p>
+    {% elif kind == 'quiz' %}
+    <p class="bulk-settings-help">Changes to quiz presentation affect future attempts; existing draft snapshots and completed grades are not rewritten.</p>
+    {% endif %}
+    <p class="bulk-settings-help mt-3">Changes are validated together. If any selected item cannot accept the settings, nothing is saved.</p>
+    <div class="d-flex flex-wrap gap-2 bulk-settings-actions">
+      <button class="btn btn-primary" type="submit" {% if not rows %}disabled{% endif %} onclick="return window.confirm('Apply only the checked settings to the selected course activities? Unchecked settings will remain unchanged.');">Apply Selected Settings</button>
+      <a class="btn btn-outline-secondary" href="{% url 'manage_course_content' course.id %}">Cancel</a>
+    </div>
+  </form>
+</div>
+<script>
+(function () {
+  'use strict';
+  const checkboxes = Array.from(document.querySelectorAll('.bulk-setting-apply'));
+  const counter = document.getElementById('bulkSettingsCount');
+  const selectAll = document.getElementById('bulkSelectAllSettings');
+  const clearAll = document.getElementById('bulkClearSettings');
+  const updateCount = () => {
+    const count = checkboxes.filter(box => box.checked).length;
+    counter.textContent = count + ' of ' + checkboxes.length + ' settings selected';
+    selectAll.disabled = count === checkboxes.length;
+    clearAll.disabled = count === 0;
+  };
+  selectAll.addEventListener('click', () => {
+    checkboxes.forEach(box => { box.checked = true; });
+    updateCount();
+  });
+  clearAll.addEventListener('click', () => {
+    checkboxes.forEach(box => { box.checked = false; });
+    updateCount();
+  });
+  checkboxes.forEach(box => box.addEventListener('change', updateCount));
+  updateCount();
+}());
+</script>
+{% endblock %}

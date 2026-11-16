@@ -16,6 +16,7 @@ from app import ctf_ai_generation
 from app import ctf_ai_batch
 from app import ctf_ai_verification
 from app import course_builder_views
+from app import course_bulk_settings
 from app import cluster_utilization
 from app import lab_node_migration_views
 from app import course_lab_machine_mapping
@@ -86,6 +87,7 @@ urlpatterns = [
     path('courses/<int:course_id>/manage/', app_views.manage_course_content_view, name='manage_course_content'),
     path('courses/<int:course_id>/builder/<str:model_name>/<int:item_id>/edit/', course_builder_views.quick_edit, name='course_builder_quick_edit'),
     path('courses/<int:course_id>/builder/bulk/', course_builder_views.bulk_action, name='course_builder_bulk_action'),
+    path('courses/<int:course_id>/bulk-content-settings/', course_bulk_settings.bulk_content_settings, name='bulk_content_settings'),
     path('courses/<int:course_id>/builder/move/', course_builder_views.keyboard_move, name='course_builder_keyboard_move'),
     path('courses/<int:course_id>/chapters/add/', app_views.add_chapter_view, name='add_chapter'),
     path('courses/<int:course_id>/chapters/<int:chapter_id>/edit/', app_views.edit_chapter_view, name='edit_chapter'),
