@@ -178,6 +178,7 @@ def run():
             wlan = connect_wifi()
             config = pending_config if pending_config is not None else fetch_config(wlan)
             pending_config = None
+            validate_runtime_config(config)
             print("DNCC city:", config["city"]["name"])
             print("DNCC building:", config["building"]["name"])
             print("Configured GPIO pins:", len(config["pins"]))
@@ -202,7 +203,6 @@ def run():
                 config, "dncc-esp32-" + read_mac(wlan).replace(":", "").lower(),
                 mqtt_user=user, mqtt_password=password, tls_params=tls_params
             )
-            delay = 2
             idle_callback = None
             try:
                 import ota_runtime_config
@@ -259,8 +259,12 @@ def run():
                 if idle_callback is not None and idle_callback() is True:
                     return True
                 return refresher.poll()
+            def connected():
+                nonlocal delay
+                delay = 2
+                report_connected_runtime()
             controller.run(on_idle=live_config_idle,
-                           on_connected=report_connected_runtime)
+                           on_connected=connected)
             if restart_requested[0]:
                 # Firmware activation (not pin changes) may require reset.
                 from machine import reset
@@ -272,7 +276,7 @@ def run():
                 pending_config = refresher.pending_config
                 print('DNCC applying updated pin layout without reboot')
                 continue
-        except (OSError, ValueError, KeyError) as error:
+        except (OSError, ValueError, KeyError, TypeError, ImportError) as error:
             print("DNCC connection/configuration failure:", str(error))
             print("Retrying in", delay, "seconds")
             time.sleep(delay)

@@ -1,0 +1,17 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Practical condition review{% endblock %}
+{% block labtech_content %}
+<div class="container py-4">
+<a href="{% url 'cybercity_course_machine_assignments' city.pk %}">Back to course machine assignments</a>
+<h1 class="mt-3">Practical condition review</h1>
+<p>{{ activity.course.title }} — {{ activity.title }}</p>
+<p class="alert alert-info">Recorded machine conditions only. A match is not proof of student achievement. No grades are calculated or written. Observations may originate from existing monitoring sources; this page does not perform a fresh guest check.</p>
+<div class="table-responsive"><table class="table">
+<thead><tr><th>Building</th><th>Machine</th><th>Check</th><th>Recorded condition</th><th>Observed</th></tr></thead>
+<tbody>{% for row in rows %}
+<tr><td>{{ row.building }}</td><td>{{ row.machine }}</td><td>{{ row.name }}</td><td>{{ row.condition }}</td><td>{{ row.observed_at|date:"M d, Y H:i:s T"|default:"Never" }}</td></tr>
+{% empty %}<tr><td colspan="5">No configured monitors for assigned machines.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="small text-muted">Up to 250 monitor definitions are shown. Observations older than two minutes are unavailable.</p>
+</div>
+{% endblock %}

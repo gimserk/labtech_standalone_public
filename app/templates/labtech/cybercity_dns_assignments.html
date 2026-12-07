@@ -1,0 +1,53 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}DNS assignments — {{ city.name }}{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_infrastructure_readiness' city.id %}">Infrastructure readiness</a>
+<h1 class="h3 mt-3">Stable addresses and DNS proposals</h1>
+<p>Record an existing static address or DHCP reservation. This does not create the reservation or modify the guest. Use addresses outside the dynamic pool.</p>
+{% if dns_error %}<p role="alert">{{ dns_error }}</p>{% endif %}
+{% if dns_plan and not dns_plan.capped %}
+<form method="post" action="{% url 'cybercity_dns_assignment_save' city.id %}" class="card card-body mb-3">
+{% csrf_token %}
+<label for="asset-key">Asset</label><select id="asset-key" name="asset_key" class="form-select" required>
+{% for row in dns_plan.rows %}{% if not row.conflict %}<option value="{{ row.asset_key }}">{{ row.asset }} — {{ row.hostname }}</option>{% endif %}{% endfor %}
+</select>
+<label for="address">Stable IPv4 address</label><input id="address" name="address" class="form-control" required maxlength="15">
+<label for="method">Assignment method</label><select id="method" name="method" class="form-select"><option value="static">Static address</option><option value="reservation">DHCP reservation</option></select>
+<label for="evidence">Non-secret configuration reference</label><input id="evidence" name="evidence" maxlength="160" class="form-control" required>
+<label><input type="checkbox" required name="confirmation" value="yes"> I confirmed the address is configured, unique, and outside the dynamic pool.</label>
+<button type="submit" class="btn btn-primary mt-2">Save or reconfirm assignment</button>
+</form>
+{% endif %}
+<h2 class="h5">Saved attestations</h2>
+<div class="table-responsive"><table class="table"><thead><tr><th>Hostname</th><th>IPv4</th><th>Method</th><th>Evidence</th><th>Confirmed</th><th>Remove local record</th></tr></thead>
+<tbody>{% for assignment in assignments %}<tr><td>{{ assignment.hostname }}</td><td>{{ assignment.address }}</td><td>{{ assignment.get_method_display }}</td><td>{{ assignment.evidence }}</td><td>{{ assignment.confirmed_at }}</td>
+<td><form method="post" action="{% url 'cybercity_dns_assignment_remove' city.id assignment.id %}">{% csrf_token %}<input type="hidden" name="confirmation" value="REMOVE"><button type="submit" class="btn btn-outline-danger btn-sm" onclick="return confirm('Remove this local assignment only?')">Remove</button></form></td></tr>{% empty %}<tr><td colspan="6">No stable addresses recorded.</td></tr>{% endfor %}</tbody></table></div>
+<form method="post" action="{% url 'cybercity_dns_sync_preview' city.id %}">{% csrf_token %}<button class="btn btn-outline-primary">Preview DNS synchronization</button></form>
+{% if sync_rows %}
+<h2 class="h5 mt-3">Create-only proposal</h2>
+<table class="table"><thead><tr><th>Asset</th><th>Hostname</th><th>Address</th><th>Status</th></tr></thead><tbody>
+{% for row in sync_rows %}<tr><td>{{ row.asset }}</td><td>{{ row.hostname }}</td><td>{{ row.address|default:"Unknown" }}</td><td>{{ row.state }}{% if dns_writes_enabled and row.state == 'proposed create' %}
+<form method="post" action="{% url 'cybercity_dns_publish_preview' city.id %}">{% csrf_token %}<input type="hidden" name="hostname" value="{{ row.hostname }}"><button class="btn btn-outline-primary btn-sm">Review creation</button></form>{% endif %}</td></tr>{% endfor %}
+</tbody></table>
+<p>No DNS writes are performed. Before manually creating an override, confirm it is absent, check dynamically registered names and custom resolver configuration, and verify address ownership. Never replace existing records based on this proposal.</p>
+{% endif %}
+{% if publish_candidate %}
+<h2 class="h5 mt-3">Review single DNS host override creation</h2>
+<p>{{ publish_candidate.hostname }} → {{ publish_candidate.address }}. Existing records will not be edited by LabTech.</p>
+<form method="post" action="{% url 'cybercity_dns_publish' city.id %}" class="card card-body">
+{% csrf_token %}<input type="hidden" name="token" value="{{ publish_token }}">
+<label><input type="checkbox" name="backup" value="yes" required> I exported a secured current firewall backup.</label>
+<label><input type="checkbox" name="address_check" value="yes" required> I independently confirmed stable address ownership.</label>
+<label><input type="checkbox" name="dns_check" value="yes" required> I checked existing aliases, dynamic DNS names and custom resolver directives.</label>
+<label><input type="checkbox" name="maintenance" value="yes" required> I have exclusive maintenance access and console recovery.</label>
+<label for="dns-backup">Non-secret backup reference</label><input id="dns-backup" name="backup_reference" required maxlength="160" class="form-control">
+<label for="dns-confirm">Type CREATE DNS</label><input id="dns-confirm" name="confirmation" required class="form-control" autocomplete="off">
+<button class="btn btn-danger mt-2">Create host override</button>
+</form>{% endif %}
+<h2 class="h5 mt-3">Recent DNS publications</h2>
+{% if publication %}<p role="status">{{ publication.get_status_display }}: {{ publication.note }}</p>{% endif %}
+{% for item in publications %}<details><summary>{{ item.created_at }} — {{ item.hostname }} — {{ item.get_status_display }}</summary>
+<p>{{ item.address }} · Actor: {{ item.actor|default:"Deleted account" }} · Backup: {{ item.backup_reference }}</p><p>{{ item.note }}</p></details>{% endfor %}
+</div>
+{% endblock %}

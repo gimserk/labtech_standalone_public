@@ -1,0 +1,18 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Wazuh adoption review{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Review existing Wazuh agent — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if candidate %}
+<dl><dt>Agent name</dt><dd>{{ candidate.name }}</dd><dt>Manager agent ID</dt><dd>{{ candidate.id }}</dd>
+<dt>Observed address</dt><dd>{{ candidate.ip }}</dd><dt>Verified VM NIC MAC</dt><dd>{{ candidate.mac }}</dd></dl>
+<p>Matching name and address are not cryptographic proof of agent identity. Check the agent identity at the guest console and Wazuh manager before confirming.</p>
+<form method="post" action="{% url 'cybercity_wazuh_adoption_save' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="confirmation" value="yes" required> I independently verified this existing agent belongs to this VM and city.</label>
+<button class="btn btn-primary d-block mt-2">Save verified mapping</button>
+</form>{% endif %}
+</div>
+{% endblock %}

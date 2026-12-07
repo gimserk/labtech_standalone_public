@@ -1,6 +1,8 @@
+from . import cybercity_acceptance_views, cybercity_enrollment_views, cybercity_course_machine_views, cybercity_recovery_views, cybercity_operations_views
 from app import tekcon_nfc_auth
 from app import cybercity_firmware_bundle
 from app import cybercity_soc_views
+from app import cybercity_network_views
 from app import cybercity_soc_appliance_access
 from app import cybercity_soc_wallboard
 from app import cybercity_monitor_views
@@ -32,6 +34,12 @@ from django.views.static import serve
 from django.shortcuts import redirect
 
 urlpatterns = [
+    path('labtech/cybercity/<int:city_id>/operations/', cybercity_operations_views.operations_dashboard, name='cybercity_operations'),
+    path('labtech/cybercity/<int:city_id>/recovery/', cybercity_recovery_views.recovery_inventory, name='cybercity_recovery_inventory'),
+    path('labtech/cybercity/<int:city_id>/recovery/<int:machine_id>/', cybercity_recovery_views.recovery_inventory, name='cybercity_recovery_machine'),
+    path('labtech/cybercity/<int:city_id>/course-machines/<int:activity_id>/review/', cybercity_course_machine_views.practical_review, name='cybercity_practical_review'),
+    path('courses/<int:course_id>/file-submission/<int:activity_id>/cybercity-reservations/', cybercity_course_machine_views.student_reservations, name='cybercity_student_reservations'),
+    path('labtech/cybercity/<int:city_id>/course-machines/', cybercity_course_machine_views.assignments, name='cybercity_course_machine_assignments'),
     path(
         'labtech/courses/<int:course_id>/content/<slug:content_type>/<int:item_id>/improve-ai/',
         ai_content_revision.improve_content,
@@ -305,6 +313,44 @@ urlpatterns = [
     path('cybercity/dashboard/', app_views.student_cybercity_list_view, name='student_cybercity_list'),
     path('cybercity/<int:city_id>/visualizer/', app_views.student_cybercity_visualizer_view, name='student_cybercity_visualizer'),
     path('labtech/cybercity/', app_views.cybercity_dashboard_view, name='cybercity_dashboard'),
+    path('labtech/cybercity/<int:city_id>/services/<str:role>/network/', cybercity_network_views.apply_city_service_network, name='cybercity_apply_service_network'),
+    path('labtech/cybercity/<int:city_id>/services/<str:role>/ips/', cybercity_network_views.city_service_ips, name='cybercity_service_ips'),
+    path('labtech/cybercity/<int:city_id>/buildings/<int:building_id>/machines/<int:machine_id>/network/', cybercity_network_views.apply_machine_network, name='cybercity_apply_machine_network'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/connectivity/probe/', cybercity_network_views.connectivity_probe, name='cybercity_connectivity_probe'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/wazuh/guest/preview/', cybercity_enrollment_views.wazuh_guest_preview, name='cybercity_wazuh_guest_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/wazuh/guest/execute/', cybercity_enrollment_views.wazuh_guest_execute, name='cybercity_wazuh_guest_execute'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/wazuh/preview/', cybercity_enrollment_views.wazuh_adoption_preview, name='cybercity_wazuh_adoption_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/wazuh/save/', cybercity_enrollment_views.wazuh_adoption_save, name='cybercity_wazuh_adoption_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/discovery/', cybercity_enrollment_views.checkmk_discovery_preview, name='cybercity_checkmk_discovery_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/discovery/execute/', cybercity_enrollment_views.checkmk_discovery_execute, name='cybercity_checkmk_discovery_execute'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/verify/', cybercity_enrollment_views.checkmk_verify_preview, name='cybercity_checkmk_verify_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/verify/save/', cybercity_enrollment_views.checkmk_verify_save, name='cybercity_checkmk_verify_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/preview/', cybercity_enrollment_views.checkmk_register_preview, name='cybercity_checkmk_register_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/checkmk/execute/', cybercity_enrollment_views.checkmk_register_execute, name='cybercity_checkmk_register_execute'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/queue/add/', cybercity_enrollment_views.enrollment_queue_add, name='cybercity_enrollment_queue_add'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/maintenance/review/', cybercity_enrollment_views.maintenance_recovery_preview, name='cybercity_maintenance_recovery_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/maintenance/release/', cybercity_enrollment_views.maintenance_recovery_save, name='cybercity_maintenance_recovery_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/', cybercity_enrollment_views.enrollment, name='cybercity_enrollment'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/enrollment/save/', cybercity_enrollment_views.enrollment_save, name='cybercity_enrollment_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/acceptance/', cybercity_acceptance_views.acceptance, name='cybercity_acceptance'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/acceptance/save/', cybercity_acceptance_views.acceptance_save, name='cybercity_acceptance_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/readiness/', cybercity_network_views.infrastructure_readiness, name='cybercity_infrastructure_readiness'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/assignments/', cybercity_network_views.dns_assignments, name='cybercity_dns_assignments'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/assignments/save/', cybercity_network_views.dns_assignment_save, name='cybercity_dns_assignment_save'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/assignments/<int:assignment_id>/remove/', cybercity_network_views.dns_assignment_remove, name='cybercity_dns_assignment_remove'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/publish/preview/', cybercity_network_views.dns_publish_preview, name='cybercity_dns_publish_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/publish/', cybercity_network_views.dns_publish, name='cybercity_dns_publish'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/sync/preview/', cybercity_network_views.dns_sync_preview, name='cybercity_dns_sync_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/review/', cybercity_network_views.dns_resolver_review, name='cybercity_dns_resolver_review'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dns/plan/', cybercity_network_views.dns_hostname_plan, name='cybercity_dns_hostname_plan'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dhcp/leases/', cybercity_network_views.dhcp_lease_inventory, name='cybercity_dhcp_lease_inventory'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dhcp/deploy/', cybercity_network_views.dhcp_deploy, name='cybercity_dhcp_deploy'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dhcp/history/', cybercity_network_views.dhcp_history, name='cybercity_dhcp_history'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dhcp/preview/', cybercity_network_views.dhcp_change_preview, name='cybercity_dhcp_change_preview'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/dhcp/review/', cybercity_network_views.dhcp_change_review, name='cybercity_dhcp_change_review'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/firewall/review/', cybercity_network_views.firewall_configuration_review, name='cybercity_firewall_configuration_review'),
+    path('labtech/cybercity/<int:city_id>/infrastructure/readiness/check/', cybercity_network_views.infrastructure_readiness_check, name='cybercity_infrastructure_readiness_check'),
+    path('labtech/cybercity/networks/<int:server_id>/', cybercity_network_views.network_inventory, name='cybercity_network_inventory'),
     path('labtech/cybercity/add/', app_views.cybercity_add_view, name='cybercity_add'),
     path('labtech/cybercity/<int:city_id>/', app_views.cybercity_detail_view, name='cybercity_detail'),
     path('labtech/cybercity/<int:city_id>/edit/', app_views.cybercity_edit_view, name='cybercity_edit'),

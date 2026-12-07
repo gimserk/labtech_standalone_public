@@ -1,0 +1,20 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Maintenance recovery{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Review maintenance claim — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if candidate %}
+<p>Operation {{ candidate.operation }} · VMID {{ candidate.vmid }} · Generation {{ candidate.generation }}</p>
+{% if candidate.kind == 'delete_survivor' %}<p>Deletion survivor: owned VM remains on {{ candidate.node }} ({{ candidate.power_state }}). Releasing the claim preserves the machine and port; no delete request is issued.</p>{% elif candidate.kind == 'lifecycle' %}<p>Observed VM node {{ candidate.node }} · Power state {{ candidate.power_state }} · Claim started {{ candidate.started }}</p><p>Inspect Proxmox task history, snapshot state and guest configuration. This review does not prove that all provider tasks or earlier web requests have stopped. Local power status will be reconciled to the observed state.</p>{% else %}<p>Attempt #{{ candidate.attempt }} — {{ candidate.attempt_status }} · Finished {{ candidate.finished }}</p>{% endif %}
+<p>Releasing the local claim does not cancel remote activity, change attempt history, authorize retry, or establish monitoring health.</p>
+<form method="post" action="{% url 'cybercity_maintenance_recovery_save' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="inspection" value="yes" required> {% if candidate.kind == 'delete_survivor' %}I independently verified the original deletion request and all associated Proxmox tasks have ended, no deletion remains pending, and the existing VM is safe to retain.{% elif candidate.kind == 'lifecycle' %}I independently verified that the original LabTech request and all associated Proxmox tasks have ended, inspected the VM and snapshot history, and confirmed the machine is safe to release.{% else %}I independently verified that the worker, guest helper and remote operation have stopped, inspected the dedicated monitoring server and confirmed the machine is safe to release.{% endif %}</label>
+<label for="evidence">Non-secret inspection reference</label><textarea id="evidence" name="evidence" maxlength="500" minlength="10" class="form-control" required></textarea>
+<label for="confirmation">Type RELEASE CLAIM</label><input id="confirmation" name="confirmation" class="form-control" required>
+<button class="btn btn-danger mt-2">Release local claim</button></form>
+{% endif %}
+</div>
+{% endblock %}

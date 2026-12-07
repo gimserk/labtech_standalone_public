@@ -1,0 +1,19 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Guest Wazuh enrollment{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Guest Wazuh enrollment — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if candidate %}
+<p>Agent identity: {{ candidate.name }}. Dedicated manager IP: {{ candidate.manager }}. Verified guest IP: {{ candidate.guest }}.</p>
+<p>Requires a trusted preinstalled guest helper and preinstalled agent. The helper must protect enrollment secrets and refuse existing agent keys. This does not prove successful registration.</p>
+<form method="post" action="{% url 'cybercity_wazuh_guest_execute' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="maintenance" value="yes" required> I verified the trusted helper, exclusive maintenance access, and manager identity. No existing agent enrollment will be replaced.</label>
+<label for="confirm">Type ENROLL</label><input id="confirm" name="confirmation" class="form-control" required autocomplete="off">
+<label><input type="checkbox" name="background" value="yes"> Run in background (requires enabled provisioning review queue and worker)</label>
+<button class="btn btn-danger mt-2">Request guest enrollment</button>
+</form>{% endif %}
+</div>
+{% endblock %}

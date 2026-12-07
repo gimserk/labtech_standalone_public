@@ -31,8 +31,9 @@
 {% if can_manage_soc %}<p><a class="btn btn-outline-primary btn-sm" href="{% url 'cybercity_soc_scenario_debrief' city.pk scenario.pk %}">Exercise Debrief</a> <a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_soc_scenario_response_rules' city.pk scenario.pk %}">Response Rules</a></p>{% endif %}
 {% if can_manage_soc %}
 <form method="post" action="{% url 'cybercity_soc_scenario_course_activity' city.pk scenario.pk %}" class="mb-3">{% csrf_token %}
-<label class="form-label">Course assignment reference (no grade sync)</label>
-<select name="activity_id" class="form-select form-select-sm mb-2">
+<label class="form-label" for="course-activity-{{ scenario.pk }}">Course assignment reference (no automatic grade sync)</label>
+<p class="small text-muted">Students enrolled in the linked course and assigned to this SOC team will see published exercises on the assignment page. Course and activity availability rules apply to the course entry point; this does not grant VM access.</p>
+<select id="course-activity-{{ scenario.pk }}" name="activity_id" class="form-select form-select-sm mb-2">
 <option value="">None</option>
 {% for activity in course_activities %}
 <option value="{{ activity.pk }}" {% if scenario.course_activity_id == activity.pk %}selected{% endif %}>{{ activity.course.title }} — {{ activity.title }}</option>

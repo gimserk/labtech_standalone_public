@@ -103,7 +103,8 @@ class BuildingController:
                 elif kind == "WS2811":
                     device.fill((0, 0, 0))
                     device.write()
-            except OSError as exc:
+                self.states[entry["topic"]] = "OFF" if kind == "WS2811" else 0
+            except (OSError, ValueError) as exc:
                 print("Safe-output failure:", repr(exc))
 
     def _publish(self, topic, value):
@@ -233,6 +234,10 @@ class BuildingController:
             self.safe_outputs()
             try:
                 self._publish(self.state_topic, "offline")
-                self.client.disconnect()
             except OSError:
                 pass
+            finally:
+                try:
+                    self.client.disconnect()
+                except OSError:
+                    pass

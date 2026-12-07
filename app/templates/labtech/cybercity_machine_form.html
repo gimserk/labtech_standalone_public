@@ -104,6 +104,7 @@
             </div>
         {% endfor %}
 
+        {% include "labtech/cybercity_network_picker.html" with picker_mode="id_network_override_mode" picker_network="id_network_override_name" %}
         <div class="form-actions">
             <a href="{% url 'cybercity_building_detail' city.id building.id %}" class="btn btn-secondary">Cancel</a>
             <button type="submit" class="btn btn-primary">Add Machine</button>

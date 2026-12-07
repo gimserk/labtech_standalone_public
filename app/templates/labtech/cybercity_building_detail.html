@@ -183,6 +183,34 @@
     <div class="cc-metric"><strong>{{ esp32s|length }}</strong><span>ESP32 devices</span></div>
 </div>
 
+{% regroup machines|dictsort:"status" by status as machine_groups %}
+<section class="card mb-3" aria-labelledby="cc-health-title">
+    <div class="card-header"><h3 id="cc-health-title">Building operational overview</h3><small class="text-muted">Recorded machine and monitor state at page load</small></div>
+    <div class="card-body">
+        <div class="cc-metrics" role="group" aria-label="Operational status">
+            <div class="cc-metric"><strong>{{ machines|length }}</strong><span>Configured VMs</span><a href="#cc-machines">Machine inventory</a></div>
+            <div class="cc-metric"><strong>{% if auto_monitor_enabled %}Enabled{% else %}Disabled{% endif %}</strong><span>Automatic QGA polling policy</span><a href="#cc-monitors">Monitor observations</a></div>
+            <div class="cc-metric"><strong>{% if command_dispatch_enabled %}Enabled{% else %}Disabled{% endif %}</strong><span>MQTT dispatch policy</span><a href="#cc-pins">Live pin reports</a></div>
+            <div class="cc-metric"><strong>{{ esp32s|length }}</strong><span>Configured ESP32 devices</span><a href="#cc-devices">Latest device reports</a></div>
+        </div>
+        <div class="mt-3">
+            <h4 class="h6">Recorded machine states</h4>
+            {% for group in machine_groups %}
+            <span class="status-badge status-{{ group.grouper }}">{{ group.grouper }}: {{ group.list|length }}</span>
+            {% empty %}<span class="text-muted">No machines configured.</span>{% endfor %}
+            <h4 class="h6 mt-3">Instructor attention</h4>
+            {% for row in machine_monitor_rows %}
+                {% if row.machine.monitor_enabled and row.machine.monitor_last_error %}
+                    <p class="small mb-1"><a href="#cc-monitors">{{ row.machine.name }}</a>: last QGA poll reported an error.</p>
+                {% elif row.machine.monitor_enabled and not row.machine.monitor_last_polled_at %}
+                    <p class="small mb-1"><a href="#cc-monitors">{{ row.machine.name }}</a>: awaiting first QGA poll.</p>
+                {% endif %}
+            {% endfor %}
+            <p class="small text-muted mb-0">Running status and enabled policies do not establish current reachability or service health. Review timestamps and errors below. Reload this page for updated machine and monitor summaries.</p>
+        </div>
+    </div>
+</section>
+
 <div class="grid-container">
     <section class="card" id="cc-machines" data-cc-filter>
         <div class="card-header">
@@ -211,12 +239,22 @@
                     <div>
                         <strong>{{ machine.name }}</strong><br>
                         <small class="text-muted">Template: {{ machine.proxmox_template.name|default:"N/A" }}</small>
+                        <br><small>Guest IP: {% if machine.network_inventory_current %}
+                            {% for address in machine.network_addresses %}<code>{{ address }}</code>{% if not forloop.last %}, {% endif %}{% empty %}No matching address{% endfor %}
+                            <span class="text-muted">({{ machine.network_observed_at|timesince }} ago)</span>
+                        {% else %}Not currently verified{% endif %}</small>
                         {% if machine.status == 'running' and machine.active_user %}
                             <br><small>In use by: {{ machine.active_user.username }}</small>
                         {% endif %}
                     </div>
                     <div class="cc-machine-actions">
                         <span class="status-badge status-{{ machine.status }}">{{ machine.status }}</span>
+                        {% if request.user.is_superuser and machine.proxmox_vmid and machine.status == 'stopped' and not machine.active_user %}
+                        <form method="post" action="{% url 'cybercity_apply_machine_network' city.id building.id machine.id %}" onsubmit="return confirm('Apply saved network policy to this stopped VM?');">
+                            {% csrf_token %}<input type="hidden" name="confirmation" value="APPLY">
+                            <button class="btn btn-outline-secondary btn-sm" type="submit">Apply network policy</button>
+                        </form>
+                        {% endif %}
                         {% if machine.reset_started_at and machine.status == "reset_queued" or machine.reset_started_at and machine.status == "resetting" %}<small>Since {{ machine.reset_started_at|date:"M d H:i" }}</small>{% endif %}
                         {% if machine.status == 'reset_queued' or machine.status == 'resetting' or machine.status == 'error' and machine.reset_error %}
                         <a class="btn btn-secondary btn-sm" href="{% url 'cybercity_machine_reset_diagnostics' city.id building.id machine.id %}">Inspect reset</a>
@@ -324,6 +362,29 @@
             </table></div>
         </div>
     </section>
+
+    {% if request.user.is_superuser %}
+    <section class="card" id="cc-monitoring-bindings">
+        <div class="card-header"><h3>Wazuh &amp; Checkmk monitoring</h3>
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'cybercity_enrollment' city.id %}">Manage enrollment</a>
+        </div>
+        <div class="card-body">
+            <p class="small text-muted">Saved monitoring bindings for this building, not live connectivity or current agent health. A binding may need revalidation after VM replacement.</p>
+            <div class="cc-responsive-table"><table class="pin-status-table">
+                <thead><tr><th>Machine</th><th>Wazuh</th><th>Checkmk</th></tr></thead>
+                <tbody>
+                {% for machine in machines %}
+                <tr><td>{{ machine.name }}</td>
+                    <td>{% if machine.soc_wazuh_agent.city_id == city.id %}Mapped: {{ machine.soc_wazuh_agent.agent_name|default:machine.soc_wazuh_agent.agent_id }}{% else %}No city-scoped binding{% endif %}</td>
+                    <td>{% if machine.soc_checkmk_host.city_id == city.id %}Mapped: {{ machine.soc_checkmk_host.hostname }}{% else %}No city-scoped binding{% endif %}</td>
+                </tr>
+                {% empty %}<tr><td colspan="3">No machines configured.</td></tr>{% endfor %}
+                </tbody>
+            </table></div>
+            <a href="{% url 'cybercity_soc_dashboard' city.id %}" class="btn btn-outline-secondary btn-sm mt-2">Open city SOC for monitoring observations</a>
+        </div>
+    </section>
+    {% endif %}
 
     <section class="card" id="cc-monitors">
         <div class="card-header"><h3>Machine Monitors — Automatic QEMU Guest Agent Checks</h3></div>
@@ -483,10 +544,10 @@
     function updateCellWithColor(cell, payload, timestamp) {
         if (!cell) return;
         
-        let displayPayload = payload || 'N/A';
+        let displayPayload = payload == null || payload === '' ? 'N/A' : String(payload);
         cell.textContent = displayPayload;
         
-        if (!timestamp) {
+        if (!timestamp || !Number.isFinite(Date.parse(timestamp))) {
             cell.className = '';
             return;
         }
@@ -506,7 +567,10 @@
         }
     }
 
+    let pinStatusPending = false;
     function fetchPinStatuses() {
+        if (document.hidden || pinStatusPending) return;
+        pinStatusPending = true;
         const statusIndicator = document.getElementById('pin-status-indicator');
         fetch("{% url 'cybercity_get_pin_statuses' city.id building.id %}")
             .then(response => {
@@ -538,7 +602,8 @@
                 statusIndicator.textContent = "Error";
                 statusIndicator.className = 'status-badge status-error';
                 console.error('There was a problem with the fetch operation:', error);
-            });
+            })
+            .finally(() => { pinStatusPending = false; });
     }
 
     document.addEventListener('DOMContentLoaded', function() {

@@ -1,0 +1,44 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Monitoring enrollment — {{ city.name }}{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_infrastructure_readiness' city.id %}">Infrastructure readiness</a>
+<h1 class="h3 mt-3">Monitoring enrollment</h1>
+<p>Policy and identity planning only. Saving policy does not enroll agents, register hosts, or execute lifecycle jobs in this release.</p>
+<form method="post" action="{% url 'cybercity_enrollment_save' city.id %}" class="card card-body mb-3">
+{% csrf_token %}
+<p>Wazuh prerequisites: {% if report.wazuh_ready %}Configured{% else %}Not ready{% endif %}. Checkmk prerequisites: {% if report.checkmk_ready %}Configured{% else %}Not ready{% endif %}. This is a configuration check, not live service health.</p>
+<label><input type="checkbox" name="wazuh_enabled" value="yes" {% if policy.wazuh_enabled %}checked{% endif %}> Permit Wazuh enrollment</label>
+<label><input type="checkbox" name="checkmk_enabled" value="yes" {% if policy.checkmk_enabled %}checked{% endif %}> Permit Checkmk registration</label>
+<label><input type="checkbox" name="enroll_on_provision" value="yes" {% if policy.enroll_on_provision %}checked{% endif %}> Queue enrollment review after provisioning (requires server opt-in)</label>
+<label><input type="checkbox" name="reconcile_on_reset" value="yes" {% if policy.reconcile_on_reset %}checked{% endif %}> Request reconciliation after reset (future lifecycle hook)</label>
+<button class="btn btn-primary mt-2" type="submit">Save policy</button>
+</form>
+<h2 class="h5">Provisioning enrollment work</h2>
+<p>Local work items track required monitoring review. No remote actions run from this queue. Existing mapping does not establish current agent health.</p>
+{% if queue.capped %}<p>Showing latest 200 work items.</p>{% endif %}
+<div class="table-responsive"><table class="table"><thead><tr><th>Machine</th><th>VMID</th><th>Connector</th><th>Review state</th></tr></thead><tbody>
+{% for row in queue.rows %}<tr><td>{{ row.work.machine }}</td><td>{{ row.work.vmid }} / generation {{ row.work.generation }}</td><td>{{ row.work.get_connector_display }}</td><td>{{ row.state }}{% if row.work.readiness_checked_at %}<p class="small mb-0">Last local assessment: {{ row.work.readiness_state }} — {{ row.work.readiness_reason }} ({{ row.work.readiness_checked_at }})</p>{% endif %}</td></tr>{% empty %}<tr><td colspan="4">No monitoring work recorded.</td></tr>{% endfor %}
+</tbody></table></div>
+<h2 class="h5">Background execution history</h2>
+<p>Jobs require an explicit signed review. Queued or running jobs that do not finish must be inspected; no automatic retry. Requested/configured is not live monitoring verification.</p>
+{% for job in jobs %}<p>#{{ job.pk }} — {{ job.created_at }} — {{ job.machine|default:"Deleted machine" }} · VMID {{ job.vmid }} / generation {{ job.generation }} · {{ job.get_connector_display }} — {{ job.get_status_display }}</p>{% empty %}<p>No background jobs recorded.</p>{% endfor %}
+<h2 class="h5">Machine identities</h2>
+<p>Names remain stable across VMID changes and renames. Existing custom mappings are not overwritten. Eligibility is based on saved configuration; ownership, guest readiness and live connectivity need independent verification.</p>
+{% if report.capped %}<p role="alert">Showing first 500 machines only.</p>{% endif %}
+<div class="table-responsive"><table class="table"><thead><tr><th>Machine</th><th>Proposed agent/host name</th><th>Configuration eligibility</th><th>Wazuh mapping</th><th>Checkmk mapping</th></tr></thead>
+<tbody>{% for row in report.rows %}<tr><td>{{ row.machine }}{% if row.machine.maintenance_claim %}<p role="status">Maintenance held: {{ row.machine.maintenance_operation }} since {{ row.machine.maintenance_started_at }}. Inspect attempt history before recovery.</p><form method="post" action="{% url 'cybercity_maintenance_recovery_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-warning btn-sm">Review claim recovery</button></form>{% endif %}{% if row.machine.status == 'running' and policy.enroll_on_provision %}<form method="post" action="{% url 'cybercity_enrollment_queue_add' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-secondary btn-sm">Queue review</button></form>{% endif %}</td><td>{{ row.identity }}</td><td>{% if row.eligible %}Candidate{% else %}Not eligible{% endif %}</td><td>{{ row.wazuh }}{% if row.eligible and policy.wazuh_enabled %}<form method="post" action="{% url 'cybercity_wazuh_adoption_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-primary btn-sm">Review existing agent</button></form>
+<form method="post" action="{% url 'cybercity_wazuh_guest_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-primary btn-sm">Review guest enrollment</button></form>{% endif %}</td><td>{{ row.checkmk }}{% if row.eligible and policy.checkmk_enabled %}<form method="post" action="{% url 'cybercity_checkmk_register_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-primary btn-sm">Review host creation</button></form>
+<form method="post" action="{% url 'cybercity_checkmk_verify_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ row.machine.pk }}"><button class="btn btn-outline-primary btn-sm">Verify monitoring / map host</button></form>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">No building machines.</td></tr>{% endfor %}</tbody></table></div>
+<h2 class="h5 mt-3">Recent Wazuh enrollment attempts</h2>
+<p>Requested is not verified registration. Inspect the manager and guest, then use agent adoption. Uncertain attempts remain blocked until operator reconciliation.</p>
+{% for attempt in attempts %}<details><summary>{{ attempt.created_at }} — {{ attempt.machine_identity }} — {{ attempt.get_status_display }}</summary><p>VMID {{ attempt.vmid }} · Manager {{ attempt.manager_address }} · {{ attempt.actor|default:"Deleted account" }}</p></details>{% empty %}<p>No attempts recorded.</p>{% endfor %}
+<h2 class="h5 mt-3">Recent Checkmk registration attempts</h2>
+<p>Configured does not mean activated or monitored. Inspect pending changes and perform service discovery separately.</p>
+{% for attempt in checkmk_attempts %}<details><summary>{{ attempt.created_at }} — {{ attempt.hostname }} — {{ attempt.get_status_display }}</summary><p>{{ attempt.address }} · Folder {{ attempt.folder }} · {{ attempt.actor|default:"Deleted account" }}</p></details>{% empty %}<p>No attempts recorded.</p>{% endfor %}
+<h2 class="h5 mt-3">Recent Checkmk discovery requests</h2>
+{% for attempt in discoveries %}<p>{{ attempt.created_at }} — {{ attempt.hostname }} — {{ attempt.get_status_display }}</p>{% empty %}<p>No discovery requests recorded.</p>{% endfor %}
+<h2 class="h5 mt-3">Maintenance recovery history</h2>
+{% for record in recoveries %}<details><summary>{{ record.created_at }} — {{ record.machine|default:"Deleted machine" }} — {{ record.operation }}</summary><p>VMID {{ record.vmid }} / generation {{ record.generation }} · {{ record.actor|default:"Deleted account" }}</p><p>{{ record.evidence }}</p></details>{% empty %}<p>No claims released through recovery.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,190 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Infrastructure readiness — {{ city.name }}{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+    <a href="{% url 'cybercity_detail' city.id %}">Back to {{ city.name }}</a>
+    <h1 class="h3 mt-3">Infrastructure readiness</h1>
+    <p>Readiness observations are read-only. Optional DHCP deployment requires a separate explicitly confirmed action. No assessment certifies classroom readiness.</p>
+    <div class="card mb-3"><div class="card-body">
+        <strong>Saved network:</strong> {{ city.get_network_mode_display }} / {{ city.network_name|default:"Template default" }}<br>
+        <strong>Subnet:</strong> {{ city.network_subnet|default:"Not specified" }} ·
+        <strong>Gateway:</strong> {{ city.network_gateway|default:"Not specified" }}<br>
+        <strong>DHCP intent:</strong> {{ city.get_dhcp_provider_display }}
+        {% if city.dhcp_start %} — {{ city.dhcp_start }} to {{ city.dhcp_end }}{% endif %}
+        <form method="post" action="{% url 'cybercity_infrastructure_readiness_check' city.id %}" class="mt-3">
+            {% csrf_token %}<button class="btn btn-primary" type="submit">Run readiness checks</button>
+        </form>
+        <small>Checks contact configured Proxmox hosts and may take several seconds.</small>
+    </div></div>
+    {% if report %}
+    <p role="status"><strong>{{ report.verified }} verified observations · {{ report.blocked }} blocked · {{ report.unknown }} unverified</strong>
+    — {{ report.checked_at|date:"Y-m-d H:i:s T" }}</p>
+    <div class="table-responsive"><table class="table table-striped">
+        <thead><tr><th scope="col">Check</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead>
+        <tbody>{% for item in report.rows %}<tr>
+            <th scope="row">{{ item.label }}</th><td>{{ item.state|capfirst }}</td><td>{{ item.detail }}</td>
+        </tr>{% endfor %}</tbody>
+    </table></div>
+    {% else %}<p>No live assessment requested yet.</p>{% endif %}
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">pfSense configuration review</h2>
+        <p>Read the configured firewall using the optional pfREST v2 adapter. Compare saved LAN and DHCP settings; no changes are applied.</p>
+        <form method="post" action="{% url 'cybercity_firewall_configuration_review' city.id %}">
+            {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Review firewall configuration</button>
+        </form>
+        {% if firewall_error %}<p role="alert" class="mt-2">{{ firewall_error }}</p>{% endif %}
+        {% if firewall_rows %}
+        <div class="table-responsive mt-3"><table class="table">
+        <thead><tr><th scope="col">Setting</th><th scope="col">Observed config</th><th scope="col">Intended config</th><th scope="col">Comparison</th></tr></thead>
+        <tbody>{% for item in firewall_rows %}<tr><th scope="row">{{ item.label }}</th>
+        <td>{{ item.actual|default_if_none:"Unknown" }}</td><td>{{ item.intended|default_if_none:"Unspecified" }}</td><td>{{ item.state|capfirst }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p>Configuration only: this does not prove that DHCP is running, leases are delivered, or other DHCP servers are absent. The adapter does not inspect additional pools or firewall rules.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">DHCP change proposal</h2>
+        <p>Generate a read-only proposal for the primary city LAN DHCP settings. The firewall is not changed by this workflow.</p>
+        <form method="post" action="{% url 'cybercity_dhcp_change_preview' city.id %}">
+            {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Preview DHCP changes</button>
+        </form>
+        {% if dhcp_error %}<p role="alert">{{ dhcp_error }}</p>{% endif %}
+        {% if dhcp_plan %}
+        <h3 class="h6 mt-3">Proposed changes — {{ dhcp_plan.interface }}</h3>
+        <table class="table"><thead><tr><th>Field</th><th>Current</th><th>Proposed</th></tr></thead>
+        <tbody>{% for change in dhcp_plan.changes %}<tr><td>{{ change.field }}</td><td>{{ change.before }}</td><td>{{ change.after }}</td></tr>{% empty %}<tr><td colspan="3">No primary DHCP differences.</td></tr>{% endfor %}</tbody></table>
+        {% if dhcp_plan.changes %}
+        <form method="post" action="{% url 'cybercity_dhcp_change_review' city.id %}">
+            {% csrf_token %}<input type="hidden" name="token" value="{{ dhcp_token }}">
+            <div><label><input required type="checkbox" name="backup" value="yes"> I exported and secured a current firewall configuration backup and verified recovery access.</label></div>
+            <div><label><input required type="checkbox" name="conflict_check" value="yes"> I checked other DHCP providers, reservations, existing leases and additional pools on this LAN.</label></div>
+            <div><label><input required type="checkbox" name="maintenance" value="yes"> I arranged a maintenance window and console access.</label></div>
+            <button type="submit" class="btn btn-primary mt-2">Revalidate and review manual change</button>
+            {% if dhcp_writes_enabled %}
+            <div class="mt-3"><label for="backup-reference">Secured backup reference (not a password or backup contents)</label>
+                <input id="backup-reference" class="form-control" name="backup_reference" maxlength="160"></div>
+            <div><label for="deploy-confirmation">Type APPLY DHCP to authorize deployment</label>
+                <input id="deploy-confirmation" class="form-control" name="confirmation" autocomplete="off"></div>
+            <button type="submit" class="btn btn-danger mt-2" formaction="{% url 'cybercity_dhcp_deploy' city.id %}">Apply DHCP changes</button>
+            {% endif %}
+        </form>
+        {% endif %}{% endif %}
+        {% if dhcp_approved_plan %}
+        <h3 class="h6 mt-3">Revalidated manual change instructions</h3>
+        <p>In pfSense, navigate to Services &gt; DHCP Server, select {{ dhcp_approved_plan.interface }}, and review these settings. No changes have been applied by LabTech.</p>
+        <table class="table"><thead><tr><th>Field</th><th>Set to</th><th>Prior value (rollback)</th></tr></thead>
+        <tbody>{% for change in dhcp_approved_plan.changes %}<tr><td>{{ change.field }}</td><td>{{ change.after }}</td><td>{{ change.before }}</td></tr>{% endfor %}</tbody></table>
+        <p>Recheck the current settings in pfSense before saving. After applying manually, run firewall review again and verify client lease delivery. If recovery is needed, restore the prior values or use the secured configuration backup from the console.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">DHCP deployment history</h2>
+        <a href="{% url 'cybercity_dhcp_history' city.id %}">View recent deployments</a>
+        {% if deployment %}<p role="status">{{ deployment.get_status_display }}: {{ deployment.note }}</p>{% endif %}
+        {% for item in deployment_history %}
+        <details class="mt-2"><summary>{{ item.created_at }} — {{ item.get_status_display }}</summary>
+        <p>Actor: {{ item.actor|default:"Deleted account" }} · Backup: {{ item.backup_reference }} · Interface: {{ item.interface }}</p>
+        <p>Previous: {{ item.before }} · Desired: {{ item.after }}</p><p>{{ item.note }}</p></details>
+        {% endfor %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">City DHCP lease inventory</h2>
+        <p>Read-only firewall lease records scoped to the configured LAN and IPv4 subnet.</p>
+        <form method="post" action="{% url 'cybercity_dhcp_lease_inventory' city.id %}">
+            {% csrf_token %}<button class="btn btn-outline-primary" type="submit">Refresh DHCP leases</button>
+        </form>
+        {% if lease_error %}<p role="alert">{{ lease_error }}</p>{% endif %}
+        {% if lease_report %}
+        <p role="status">{{ lease_report.count }} matching records — {{ lease_report.checked_at|date:"Y-m-d H:i:s T" }}.
+        {% if lease_report.capped %}Response may be truncated; inventory is not exhaustive.{% endif %}</p>
+        <p>Virtual NIC inspection: {{ lease_report.virtual_inventory.verified }} verified of {{ lease_report.virtual_inventory.attempted }} attempted; {{ lease_report.virtual_inventory.unavailable }} unavailable or outside primary network.
+        {% if lease_report.virtual_inventory.capped %}Building VM inspection capped at 100.{% endif %}</p>
+        <div class="table-responsive"><table class="table table-striped">
+        <thead><tr><th>IP address</th><th>MAC</th><th>Hostname</th><th>Lease state</th><th>Starts / ends (provider text)</th><th>City correlation</th></tr></thead>
+        <tbody>{% for lease in lease_report.rows %}<tr>
+        <td>{{ lease.ip }}</td><td>{{ lease.mac|default:"Unknown" }}</td><td>{{ lease.hostname|default:"Unknown" }}</td>
+        <td>{{ lease.active_status|default:"Unknown" }} / {{ lease.online_status|default:"Unknown" }}</td>
+        <td>{{ lease.starts|default:"Unknown" }} / {{ lease.ends|default:"Unknown" }}</td>
+        <td>{% for device in lease.esp32_matches %}<div>ESP32 MAC match: {{ device }}</div>{% endfor %}
+        {% for vm in lease.vm_mac_matches %}<div>Owned VM NIC MAC match: {{ vm }}</div>{% endfor %}
+        {% for vm in lease.vm_ip_candidates %}<div>VM IP candidate: {{ vm }}</div>{% endfor %}
+        {% if not lease.esp32_matches and not lease.vm_ip_candidates and not lease.vm_mac_matches %}Unmatched{% endif %}
+        {% if lease.possible_conflict %}<div>Possible conflicting or historical records — inspect.</div>{% endif %}</td>
+        </tr>{% empty %}<tr><td colspan="6">No matching lease records returned.</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p>MAC matches and cached VM IP candidates are advisory, not authenticated device identity. VM MAC observations verify the owned VM's current NIC configuration, not that a guest is using the MAC or is online. Static devices may not appear. Historical leases are not proof of conflicts or live connectivity. Other DHCP providers are not detected. At most 2,000 records and 2,000 assets of each type are examined.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">City DNS hostname plan</h2>
+        <p><a href="{% url 'cybercity_dns_assignments' city.id %}">Manage stable addresses and DNS synchronization proposals</a></p>
+        <p>Internal suffix: {{ city.dns_domain|default:"Not configured" }}. <a href="{% url 'cybercity_edit' city.id %}">Edit city settings</a>.</p>
+        <form method="post" action="{% url 'cybercity_dns_hostname_plan' city.id %}">
+            {% csrf_token %}<button type="submit" class="btn btn-outline-primary">Generate hostname plan</button>
+        </form>
+        {% if dns_error %}<p role="alert">{{ dns_error }}</p>{% endif %}
+        {% if dns_plan %}
+        <p role="status">{{ dns_plan.rows|length }} proposed names, {{ dns_plan.conflicts }} conflicting or oversized names.
+        {% if dns_plan.capped %}Partial inventory; more assets exist than the inspection limit.{% endif %}</p>
+        <div class="table-responsive"><table class="table table-striped">
+        <thead><tr><th>Asset</th><th>Proposed FQDN</th><th>Candidate IPv4</th><th>Evidence</th><th>Status</th></tr></thead>
+        <tbody>{% for row in dns_plan.rows %}<tr><td>{{ row.asset }}</td><td>{{ row.hostname }}</td>
+        <td>{{ row.addresses|join:", "|default:"Unknown" }}</td><td>{{ row.evidence }}</td><td>{{ row.state|capfirst }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p>Names are generated from current asset names and may change when assets are renamed. This is an advisory plan only: no DNS records are published, no guest hostname is modified, and no address is reserved. Use a stable reserved or static address before creating an override.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">DNS Resolver configuration review</h2>
+        <p>Read-only comparison of planned hostnames and existing pfSense DNS Resolver host overrides and aliases.</p>
+        <form method="post" action="{% url 'cybercity_dns_resolver_review' city.id %}">
+            {% csrf_token %}<button class="btn btn-outline-primary" type="submit">Review DNS Resolver</button>
+        </form>
+        {% if dns_review %}
+        <p role="status">{{ dns_review.enabled }} — {{ dns_review.checked_at|date:"Y-m-d H:i:s T" }}.</p>
+        {% if not dns_review.complete %}<p>Override inventory completeness is unverified. An unobserved record may exist outside the returned sample.</p>{% endif %}
+        {% if dns_review.malformed %}<p>{{ dns_review.malformed }} unsupported or malformed entries observed.</p>{% endif %}
+        {% if dns_review.plan_capped %}<p>Hostname plan is also capped.</p>{% endif %}
+        <div class="table-responsive"><table class="table table-striped">
+        <thead><tr><th>Hostname</th><th>Asset</th><th>Candidate address</th><th>Configured address</th><th>Comparison</th></tr></thead>
+        <tbody>{% for row in dns_review.rows %}<tr><td>{{ row.name }}</td><td>{{ row.asset }}</td>
+        <td>{{ row.expected|join:", "|default:"Unknown" }}</td><td>{{ row.actual|join:", "|default:"Not observed" }}</td><td>{{ row.state|capfirst }}</td></tr>{% endfor %}</tbody>
+        </table></div>
+        <p>Matching candidate addresses are not verified reservations or proof of DNS resolution. Existing-only records are preserved. DHCP-registered names, custom resolver directives, domain overrides and runtime DNS are not inspected.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">City client connectivity probe</h2>
+        <p>Run bounded DNS lookups and TCP connections from an owned Linux building VM. Not a port scan or physical client certification.</p>
+        {% if probes_enabled and probe_candidates %}
+        <form method="post" action="{% url 'cybercity_connectivity_probe' city.id %}">
+            {% csrf_token %}
+            <label for="probe-machine">Dedicated maintenance VM</label>
+            <select id="probe-machine" name="machine_id" class="form-select" required>
+            {% for machine in probe_candidates %}<option value="{{ machine.id }}">{{ machine }}</option>{% endfor %}</select>
+            <label><input type="checkbox" name="confirmation" value="yes" required> I confirm this VM is reserved for maintenance, with no student activity.</label>
+            <button class="btn btn-outline-primary mt-2">Run connectivity checks</button>
+        </form>
+        {% else %}<p><a href="{% url 'cybercity_infrastructure_readiness' city.id %}">Reload readiness page to select a probe VM</a>. Server opt-in and an eligible Linux VM are required.</p>{% endif %}
+        {% if connectivity_error %}<p role="alert">{{ connectivity_error }}</p>{% endif %}
+        {% if connectivity_report %}
+        <p role="status">Source: {{ connectivity_report.source }} ({{ connectivity_report.addresses|join:", " }}) — {{ connectivity_report.checked_at }}.</p>
+        {% if connectivity_report.incomplete %}<p>Probe stopped before all targets were checked.</p>{% endif %}
+        <div class="table-responsive"><table class="table"><thead><tr><th>Service</th><th>Expected IP</th><th>TCP port / result</th><th>Hostname / DNS result</th><th>Resolved IPv4</th></tr></thead>
+        <tbody>{% for row in connectivity_report.rows %}<tr><td>{{ row.label }}</td><td>{{ row.ip }}</td><td>{{ row.port|default:"—" }} / {{ row.tcp }}</td><td>{{ row.hostname }} / {{ row.dns }}</td><td>{{ row.resolved|join:", "|default:"—" }}</td></tr>{% endfor %}</tbody></table></div>
+        <p>TCP success does not prove application health or TLS identity. DNS uses the guest system resolver. DHCP delivery, physical ESP32 connectivity and student access require separate tests.</p>
+        {% endif %}
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">Physical network acceptance</h2>
+        <p>Record real student workstation, physical ESP32, DHCP, MQTT and isolation checks. Operator evidence is separate from automated VM observations.</p>
+        <a class="btn btn-outline-primary" href="{% url 'cybercity_acceptance' city.id %}">Open physical acceptance checklist</a>
+    </div></section>
+    <section class="card mb-3"><div class="card-body">
+        <h2 class="h5">Monitoring enrollment</h2>
+        <p>Configure per-city enrollment policies and review deterministic identities and existing mappings.</p>
+        <a class="btn btn-outline-primary" href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+    </div></section>
+    <p class="small">A verified observation applies only to the individual check. DHCP lease delivery, DNS, routing, firewall rules, physical connectivity and application service health require independent validation.</p>
+</div>
+{% endblock %}

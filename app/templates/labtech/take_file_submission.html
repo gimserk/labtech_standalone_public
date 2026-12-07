@@ -1,4 +1,4 @@
-{% extends "labtech/generic_base.html" %}{% load student_rubrics %}
+{% extends "labtech/generic_base.html" %}{% load student_rubrics cybercity_course %}
 
 {% block labtech_title %}{{ title }}{% endblock %}
 
@@ -11,6 +11,15 @@
                 <div class="card-header fw-bold" id="submission-instructions-heading">Assignment Instructions</div>
                 <div class="card-body">{{ activity.instructions|safe }}</div>
             </section>
+
+            {% cybercity_course_scenarios activity %}
+            {% cybercity_reservation_available activity as reservation_available %}
+            {% if reservation_available %}
+            <section class="card p-3 mb-4">
+                <h3 class="h5">Cyber City machine reservations</h3>
+                <a class="btn btn-outline-primary" href="{% url 'cybercity_student_reservations' activity.course_id activity.pk %}">Manage reservation</a>
+            </section>
+            {% endif %}
 
             {% student_rubric_card activity %}
 

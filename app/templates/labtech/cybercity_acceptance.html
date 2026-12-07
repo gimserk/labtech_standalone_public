@@ -1,0 +1,33 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Physical acceptance — {{ city.name }}{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_infrastructure_readiness' city.id %}">Infrastructure readiness</a> · <a href="{% url 'cybercity_operations' city.id %}">Operations dashboard</a>
+<h1 class="h3 mt-3">Cyber City deployment and physical acceptance</h1>
+<p>Checklist v{{ checklist_version }} · Latest assessment: <strong>{{ state }}</strong>. Operator-reported results are not automated certification. Mark unperformed tests Not tested. Use disposable infrastructure for destructive drills.</p>
+<form method="post" action="{% url 'cybercity_acceptance_save' city.id %}">
+{% csrf_token %}<input type="hidden" name="token" value="{{ token }}">
+{% for key,label,instruction in checks %}
+<fieldset class="card card-body mb-2">
+<legend class="h6">{{ forloop.counter }}. {{ label }}</legend>
+<p>{{ instruction }}</p>
+<label for="result-{{ key }}">Result</label>
+<select id="result-{{ key }}" name="{{ key }}" class="form-select" required>
+<option value="not_tested">Not tested</option><option value="pass">Pass</option><option value="fail">Fail</option>
+</select>
+<label for="evidence-{{ key }}">Evidence or non-secret reference (required for pass/fail)</label>
+<textarea id="evidence-{{ key }}" name="{{ key }}_evidence" maxlength="500" rows="2" class="form-control"></textarea>
+</fieldset>
+{% endfor %}
+<label><input type="checkbox" name="confirmation" value="yes" required> I confirm these are actual authorized test results. No passwords or private student information are included.</label>
+<button type="submit" class="btn btn-primary d-block mt-2">Record assessment</button>
+</form>
+<h2 class="h5 mt-4">Recent assessments</h2>
+{% for item in history %}
+<details class="mb-2"><summary>{{ item.run.created_at }} — v{{ item.run.checklist_version }} — {{ item.run.get_status_display }}</summary>
+<p>Recorded by {{ item.run.actor|default:"Deleted account" }}</p>
+{% for label,outcome in item.checks %}<p><strong>{{ label }}:</strong> {{ outcome.state|default:"Unknown" }} — {{ outcome.evidence }}</p>{% endfor %}
+</details>
+{% empty %}<p>No assessments recorded.</p>{% endfor %}
+</div>
+{% endblock %}

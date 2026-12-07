@@ -1,0 +1,28 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Cyber City reservations{% endblock %}
+{% block labtech_content %}
+<div class="container py-4">
+<a href="{% url 'take_file_submission' activity.course_id activity.pk %}">Back to assignment</a>
+<h1 class="mt-3">Cyber City reservations</h1>
+<p>{{ activity.title }}</p>
+<p class="alert alert-info">Reservation pilot only. Student console access is not enabled.</p>
+{% if current %}
+<section class="card p-3">
+<h2 class="h5">{{ current.machine.name }}</h2>
+<p>{% if expired %}Expired — release required{% else %}Reserved{% endif %} · Ends {{ current.expires_at|date:"M d, Y H:i T" }}</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="release">
+<button class="btn btn-outline-primary">Release reservation</button></form>
+</section>
+{% else %}
+<h2 class="h5">Available machines</h2>
+{% for machine in machines %}
+<div class="card p-3 mb-2">
+<strong>{{ machine.building.name }} — {{ machine.name }}</strong>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reserve">
+<input type="hidden" name="machine_id" value="{{ machine.pk }}">
+<button class="btn btn-primary mt-2">Reserve for up to 60 minutes</button></form>
+</div>
+{% empty %}<p>No assigned machines are currently available.</p>{% endfor %}
+{% endif %}
+</div>
+{% endblock %}

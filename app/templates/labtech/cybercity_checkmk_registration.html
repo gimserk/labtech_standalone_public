@@ -1,0 +1,18 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Checkmk registration review{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Checkmk host creation — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if candidate %}
+<p>Host {{ candidate.name }} · IPv4 {{ candidate.address }} · Folder {{ candidate.folder }}</p>
+<p>Creates one host configuration only. Does not install an agent, discover services, activate changes or bind the SOC mapping.</p>
+<form method="post" action="{% url 'cybercity_checkmk_register_execute' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="maintenance" value="yes" required> I verified the city site, existing folder, address and exclusive maintenance access.</label>
+<label for="confirm">Type CREATE HOST</label><input id="confirm" name="confirmation" class="form-control" required autocomplete="off">
+<label><input type="checkbox" name="background" value="yes"> Run in background (requires enabled provisioning review queue and worker)</label>
+<button class="btn btn-danger mt-2">Create Checkmk host</button></form>{% endif %}
+</div>
+{% endblock %}

@@ -159,10 +159,17 @@
     <div>
         <h1>{{ city.name }}</h1>
         <p>{{ city.description|default:"This city has no description." }}</p>
+        <p><strong>Network:</strong> {{ city.get_network_mode_display }}{% if city.network_name %} — {{ city.network_name }}{% endif %}{% if city.vlan_id %} / VLAN {{ city.vlan_id }}{% endif %}.
+        {% if city.network_subnet %} Subnet {{ city.network_subnet }}; gateway {{ city.network_gateway|default:"Not specified" }}.{% endif %}
+        <strong>DHCP plan:</strong> {{ city.get_dhcp_provider_display }}{% if city.dhcp_start %} ({{ city.dhcp_start }} – {{ city.dhcp_end }}){% endif %}. Configuration intent, not verified service status.</p>
         <div class="cc-action-group cc-city-actions">
             <a href="{% url 'cybercity_visualizer' city.id %}" class="btn btn-primary">City visualizer</a>
             <a href="{% url 'cybercity_soc_dashboard' city.id %}" class="btn btn-outline-primary">Security Operations Center</a>
+            <a href="{% url 'cybercity_course_machine_assignments' city.id %}" class="btn btn-outline-secondary">Course machine assignments</a>
+            <a href="{% url 'cybercity_operations' city.id %}" class="btn btn-primary">Operations dashboard</a>
+            <a href="{% url 'cybercity_recovery_inventory' city.id %}" class="btn btn-outline-secondary">Recovery inventory</a>
             <a href="{% url 'cybercity_soc_wallboard' city.id %}" class="btn btn-outline-secondary">Classroom wallboard</a>
+            {% if request.user.is_superuser %}<a href="{% url 'cybercity_infrastructure_readiness' city.id %}" class="btn btn-outline-secondary">Infrastructure readiness</a>{% endif %}
         </div>
     </div>
     <details class="cc-secondary-actions">
@@ -225,6 +232,21 @@
     <div class="sidebar-area">
         <section class="card" id="cc-services">
             <div class="card-header"><h3>City Services</h3></div>
+            <script>
+            document.addEventListener('click', async (event) => {
+                const button = event.target.closest('.cc-ip-check');
+                if (!button) return;
+                const result = button.nextElementSibling;
+                button.disabled = true;
+                result.textContent = 'Checking...';
+                try {
+                    const response = await fetch(button.dataset.url, {credentials:'same-origin'});
+                    const data = await response.json();
+                    result.textContent = response.ok ? (data.addresses.join(', ') || 'No matching address') : data.error;
+                } catch (_) { result.textContent = 'Guest inventory unavailable'; }
+                finally { button.disabled = false; }
+            });
+            </script>
             <div class="list-group list-group-flush">
                 <div class="list-group-item cc-service-item">
                     <strong>MQTT Broker Connectivity</strong><br>
@@ -240,6 +262,17 @@
                     {% if service.vnc_port %}<small class="text-muted"> · VNC {{ service.vnc_port }}</small>{% endif %}
                     {% if service.node %}<small class="text-muted"> · Node {{ service.node }}</small>{% endif %}
                     {% if service.error %}<div class="text-danger small" role="status">{{ service.error }}</div>{% endif %}
+                    {% if request.user.is_superuser and service.vmid %}
+                        {% if service.status == 'stopped' %}
+                        <form method="post" action="{% url 'cybercity_apply_service_network' city.id service.role %}" onsubmit="return confirm('Apply saved network policy to this stopped service?');">
+                            {% csrf_token %}<input type="hidden" name="confirmation" value="APPLY">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Apply network policy</button>
+                        </form>
+                        {% elif service.status == 'running' %}
+                        <button type="button" class="btn btn-outline-secondary btn-sm cc-ip-check" data-url="{% url 'cybercity_service_ips' city.id service.role %}">Discover LAN IP</button>
+                        <span class="cc-ip-result small" role="status"></span>
+                        {% endif %}
+                    {% endif %}
                     {% if service.started_at and service.status == 'provisioning' %}
                     <div class="small text-muted">Provisioning began {{ service.started_at|date:"M d Y H:i" }}.</div>
                     {% endif %}

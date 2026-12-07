@@ -1,0 +1,51 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Course machine assignments{% endblock %}
+{% block labtech_content %}
+<div class="container py-4">
+    <a href="{% url 'cybercity_detail' city.pk %}">Back to {{ city.name }}</a>
+    <h1 class="mt-3">Course machine assignments</h1>
+    <p>Associate existing building VMs with course assignments. This does not grant console access or launch a reservation yet.</p>
+    <form method="post" class="card p-3 mb-4">{% csrf_token %}
+        <input type="hidden" name="action" value="add">
+        <label for="activity" class="form-label">Course assignment</label>
+        <select id="activity" name="activity_id" class="form-select mb-3" required>
+            {% for activity in activities %}<option value="{{ activity.pk }}">{{ activity.course.title }} — {{ activity.title }}</option>{% endfor %}
+        </select>
+        <label for="machine" class="form-label">Building machine</label>
+        <select id="machine" name="machine_id" class="form-select mb-3" required>
+            {% for machine in machines %}<option value="{{ machine.pk }}">{{ machine.building.name }} — {{ machine.name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary" {% if not activities or not machines %}disabled{% endif %}>Assign resource</button>
+    </form>
+    <h2 class="h4">Assigned resources</h2>
+    <div class="table-responsive"><table class="table">
+        <thead><tr><th>Course</th><th>Activity</th><th>Machine</th><th>Action</th></tr></thead>
+        <tbody>{% for binding in bindings %}
+        <tr><td>{{ binding.activity.course.title }}</td><td>{{ binding.activity.title }}</td>
+            <td>{{ binding.machine.building.name }} — {{ binding.machine.name }}</td>
+            <td><a class="btn btn-outline-primary btn-sm mb-2" href="{% url 'cybercity_practical_review' city.pk binding.activity_id %}">Review technical conditions</a>
+            <form method="post">{% csrf_token %}
+                <input type="hidden" name="action" value="remove">
+                <input type="hidden" name="activity_id" value="{{ binding.activity_id }}">
+                <input type="hidden" name="machine_id" value="{{ binding.machine_id }}">
+                <button class="btn btn-outline-danger btn-sm" {% if binding.machine.active_user_id %}disabled{% endif %}>Remove association</button>
+            </form></td>
+        </tr>{% empty %}<tr><td colspan="4">No assigned machines.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <h2 class="h4 mt-4">Active local reservations</h2>
+    <p class="text-muted">Release only local pilot reservations; no student console credentials are issued.</p>
+    <div class="table-responsive"><table class="table">
+        <thead><tr><th>Student</th><th>Assignment</th><th>Machine</th><th>Expires</th><th>Action</th></tr></thead>
+        <tbody>{% for row in reservations %}
+        <tr><td>{{ row.user.get_username }}</td><td>{{ row.activity.course.title }} — {{ row.activity.title }}</td>
+            <td>{{ row.machine.building.name }} — {{ row.machine.name }}</td>
+            <td>{{ row.expires_at|date:"M d, Y H:i T" }}</td>
+            <td><form method="post">{% csrf_token %}
+                <input type="hidden" name="action" value="release">
+                <input type="hidden" name="reservation_id" value="{{ row.pk }}">
+                <button class="btn btn-outline-danger btn-sm">Release reservation</button>
+            </form></td></tr>
+        {% empty %}<tr><td colspan="5">No local reservations for your assignments.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</div>
+{% endblock %}

@@ -1387,6 +1387,28 @@ class CyberCity(models.Model):
     mqtt_broker_username = models.CharField(max_length=255, blank=True, help_text="Optional username for the MQTT broker.")
     mqtt_broker_password = models.CharField(max_length=255, blank=True, help_text="Optional password for the MQTT broker.")
 
+    network_mode = models.CharField(max_length=12, default='template', blank=True,
+        choices=[('template', 'Keep template networking'), ('sdn', 'Proxmox SDN VNet'),
+                 ('vlan', 'Bridge with VLAN'), ('bridge', 'Untagged bridge')])
+    network_server = models.ForeignKey('ProxmoxServer', null=True, blank=True,
+        on_delete=models.PROTECT, related_name='+')
+    network_name = models.CharField(max_length=64, blank=True,
+        help_text='Discover existing VNets and bridges from the selected Proxmox server.')
+    dns_domain = models.CharField(max_length=253, blank=True, help_text='Dedicated internal DNS suffix, such as city1.test. Blank disables DNS planning.')
+    network_subnet = models.CharField(max_length=43, blank=True, help_text='IPv4 city network in CIDR notation.')
+    network_gateway = models.GenericIPAddressField(protocol='IPv4', null=True, blank=True)
+    dhcp_provider = models.CharField(max_length=12, default='unmanaged', blank=True,
+        choices=[('unmanaged', 'Not managed / unknown'), ('pfsense', 'City pfSense'),
+                 ('external', 'External DHCP'), ('sdn', 'Proxmox SDN'), ('static', 'Static only')])
+    dhcp_start = models.GenericIPAddressField(protocol='IPv4', null=True, blank=True)
+    dhcp_end = models.GenericIPAddressField(protocol='IPv4', null=True, blank=True)
+    firewall_wan_mode = models.CharField(max_length=12, blank=True, default='template',
+        choices=[('template', 'Keep template WAN'), ('sdn', 'SDN VNet'), ('vlan', 'Tagged bridge'), ('bridge', 'Untagged bridge')])
+    firewall_wan_network = models.CharField(max_length=64, blank=True)
+    firewall_wan_vlan = models.PositiveIntegerField(null=True, blank=True)
+    firewall_wan_nic = models.CharField(max_length=5, blank=True, default='net0')
+    firewall_lan_nic = models.CharField(max_length=5, default='net1', blank=True,
+        help_text='Existing pfSense LAN NIC; the WAN NIC is left unchanged.')
     vlan_id = models.PositiveIntegerField(
         null=True, blank=True,
         help_text="The VLAN ID (tag) to apply to all machines in this city for network segmentation."
@@ -1537,6 +1559,10 @@ class CyberCityMachine(models.Model):
     api_key = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, help_text="Secure API key for the machine agent.")
     vnc_port = models.PositiveIntegerField(null=True, blank=True)
     console_port = models.PositiveIntegerField(null=True, blank=True)
+    lifecycle_generation = models.PositiveBigIntegerField(default=0, editable=False)
+    maintenance_claim = models.CharField(max_length=64, blank=True, default='', editable=False)
+    maintenance_operation = models.CharField(max_length=32, blank=True, default='', editable=False)
+    maintenance_started_at = models.DateTimeField(null=True, blank=True, editable=False)
     reset_started_at = models.DateTimeField(null=True, blank=True, editable=False)
     reset_error = models.TextField(blank=True, default='', editable=False)
     monitor_enabled = models.BooleanField(
@@ -1547,6 +1573,16 @@ class CyberCityMachine(models.Model):
         max_length=8, choices=[('linux', 'Linux'), ('windows', 'Windows')],
         default='linux',
     )
+    network_override_mode = models.CharField(max_length=12, blank=True, default='inherit',
+        choices=[('inherit', 'Inherit city network'), ('sdn', 'SDN VNet'), ('vlan', 'Tagged bridge'), ('bridge', 'Untagged bridge')])
+    network_override_name = models.CharField(max_length=64, blank=True)
+    network_override_vlan = models.PositiveIntegerField(null=True, blank=True)
+    network_override_nic = models.CharField(max_length=5, blank=True, default='net0')
+    network_addresses = models.JSONField(default=list, blank=True, editable=False)
+    network_observed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    network_attempted_at = models.DateTimeField(null=True, blank=True, editable=False)
+    network_observed_vmid = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    network_error = models.CharField(max_length=80, blank=True, default='', editable=False)
     monitor_poll_claimed_at = models.DateTimeField(null=True, blank=True, editable=False)
     monitor_last_polled_at = models.DateTimeField(null=True, blank=True, editable=False)
     monitor_last_error = models.CharField(max_length=160, blank=True, editable=False)
@@ -1557,10 +1593,20 @@ class CyberCityMachine(models.Model):
     class Meta:
         verbose_name = "CyberCity Machine"
         verbose_name_plural = "CyberCity Machines"
+        constraints = [models.CheckConstraint(condition=models.Q(active_user__isnull=True) | models.Q(maintenance_claim=''), name='cc_no_student_maintenance')]
         ordering = ['building', 'name']
 
     def __str__(self):
         return f"{self.name} ({self.building.name})"
+
+    @property
+    def network_inventory_current(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        return bool(self.status == 'running' and self.proxmox_vmid
+                    and self.network_observed_vmid == self.proxmox_vmid
+                    and self.network_observed_at and not self.network_error
+                    and self.network_observed_at >= timezone.now() - timedelta(minutes=5))
 
 
 class CyberCityESP32(models.Model):
@@ -3235,3 +3281,27 @@ from .cybercity_soc_rehearsal_models import CyberCitySOCResponseRehearsal  # noq
 from .cybercity_soc_response_rule_models import CyberCitySOCScenarioResponseRule  # noqa: E402,F401
 
 from .cybercity_soc_monitor_route_models import CyberCitySOCMonitorRoute  # noqa: E402,F401
+
+from .cybercity_dhcp_deployment_models import CyberCityDHCPDeployment  # noqa: E402,F401
+
+from .cybercity_dns_assignment_models import CyberCityDNSAssignment  # noqa: E402,F401
+
+from .cybercity_dns_publication_models import CyberCityDNSPublication  # noqa: E402,F401
+
+from .cybercity_acceptance_models import CyberCityAcceptanceRun  # noqa: E402,F401
+
+from .cybercity_enrollment_models import CyberCityEnrollmentPolicy  # noqa: E402,F401
+
+from .cybercity_wazuh_attempt_models import CyberCityWazuhAttempt  # noqa: E402,F401
+
+from .cybercity_checkmk_attempt_models import CyberCityCheckmkAttempt  # noqa: E402,F401
+
+from .cybercity_checkmk_discovery_models import CyberCityCheckmkDiscovery  # noqa: E402,F401
+
+from .cybercity_enrollment_queue_models import CyberCityEnrollmentWork  # noqa: E402,F401
+
+from .cybercity_enrollment_job_models import CyberCityEnrollmentJob  # noqa: E402,F401
+
+from .cybercity_maintenance_recovery_models import CyberCityMaintenanceRecovery  # noqa: E402,F401
+
+from .cybercity_course_machine_models import CyberCityCourseMachine, CyberCityCourseReservation  # noqa: E402,F401

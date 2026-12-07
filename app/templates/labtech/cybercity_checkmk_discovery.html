@@ -1,0 +1,17 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Checkmk discovery{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Review discovery — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if candidate %}
+<p>Refresh discovery for {{ candidate.name }} at {{ candidate.address }}. This may change monitored service configuration. No activation will be requested.</p>
+<form method="post" action="{% url 'cybercity_checkmk_discovery_execute' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="maintenance" value="yes" required> I verified this new host and exclusive maintenance access, and understand refresh can modify service definitions.</label>
+<label for="confirmation">Type DISCOVER</label><input id="confirmation" name="confirmation" class="form-control" required>
+<button class="btn btn-primary mt-2">Request discovery</button></form>
+{% endif %}
+</div>
+{% endblock %}

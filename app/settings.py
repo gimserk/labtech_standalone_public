@@ -359,6 +359,19 @@ if CYBERCITY_COMMAND_DISPATCH_ENABLED:
 
 # Cyber City monitors require explicit per-VM enrollment. No enabled VMs means
 # no QEMU-agent calls; one Beat process provides the repeat schedule.
+CYBERCITY_DELETE_RECOVERY_ENABLED = os.getenv('CYBERCITY_DELETE_RECOVERY_ENABLED','False').lower() in ('true','1','yes')
+CYBERCITY_ENROLLMENT_READINESS_ENABLED = os.getenv('CYBERCITY_ENROLLMENT_READINESS_ENABLED','False').lower() in ('true','1','yes')
+if CYBERCITY_ENROLLMENT_READINESS_ENABLED:
+    CELERY_BEAT_SCHEDULE['assess-cybercity-enrollment-work'] = {
+        'task': 'app.tasks.assess_cybercity_enrollment_work', 'schedule': 60.0,
+    }
+
+CYBERCITY_IP_INVENTORY_ENABLED = os.getenv('CYBERCITY_IP_INVENTORY_ENABLED', 'True').lower() == 'true'
+if CYBERCITY_IP_INVENTORY_ENABLED:
+    CELERY_BEAT_SCHEDULE['poll-cybercity-ip-inventory'] = {
+        'task': 'app.tasks.poll_cybercity_ip_inventory', 'schedule': 60.0,
+    }
+
 CYBERCITY_QGA_AUTOPOLL_ENABLED = os.getenv(
     'CYBERCITY_QGA_AUTOPOLL_ENABLED', 'True'
 ).lower() in ('true', '1', 'yes')
@@ -414,4 +427,18 @@ LAB_CLEANUP_BEAT_ENABLED = os.getenv('LAB_CLEANUP_BEAT_ENABLED', 'True').lower()
 if LAB_CLEANUP_BEAT_ENABLED:
     CELERY_BEAT_SCHEDULE['sweep-expired-lab-instances'] = {
         'task': 'app.tasks.sweep_expired_lab_instances', 'schedule': 30.0,
+    }
+
+
+# Local reservation pilot only: no student console credentials are issued.
+CYBERCITY_COURSE_RESERVATIONS_ENABLED = os.getenv(
+    'CYBERCITY_COURSE_RESERVATIONS_ENABLED', 'False'
+).lower() in ('true', '1', 'yes')
+CYBERCITY_COURSE_RESERVATION_EXPIRY_ENABLED = os.getenv(
+    'CYBERCITY_COURSE_RESERVATION_EXPIRY_ENABLED', 'False'
+).lower() in ('true', '1', 'yes')
+if CYBERCITY_COURSE_RESERVATION_EXPIRY_ENABLED:
+    CELERY_BEAT_SCHEDULE['expire-cybercity-course-reservations'] = {
+        'task': 'app.tasks.expire_cybercity_course_reservations',
+        'schedule': 60.0,
     }

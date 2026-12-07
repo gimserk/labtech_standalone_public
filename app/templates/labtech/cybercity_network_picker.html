@@ -1,0 +1,36 @@
+{% if request.user.is_superuser %}
+<p id="extra-network-status" role="status" aria-live="polite"></p>
+<script>
+(() => {
+    const mode = document.getElementById('{{ picker_mode }}');
+    const network = document.getElementById('{{ picker_network }}');
+    const server = document.getElementById('id_network_server');
+    const status = document.getElementById('extra-network-status');
+    let generation = 0;
+    async function load() {
+        const current = ++generation;
+        const id = server ? server.value : '{{ city.network_server_id|default_if_none:"" }}';
+        if (!id || !['sdn','bridge','vlan'].includes(mode.value)) return;
+        status.textContent = 'Loading available networks...';
+        try {
+            const response = await fetch('{% url "cybercity_network_inventory" 0 %}'.replace('/0/', '/' + encodeURIComponent(id) + '/'), {credentials:'same-origin'});
+            const data = await response.json();
+            if (current !== generation) return;
+            if (!response.ok) throw new Error(data.error || 'Discovery unavailable');
+            const previous = network.value;
+            network.replaceChildren(new Option('Select a network', ''));
+            for (const item of data.networks) {
+                if (mode.value === 'sdn' ? item.mode !== 'sdn' : item.mode !== 'bridge') continue;
+                const nodes = mode.value === 'vlan' ? item.vlan_nodes : item.nodes;
+                if (nodes.length) network.add(new Option(item.name + ' (' + nodes.join(', ') + ')', item.name));
+            }
+            if ([...network.options].some(option => option.value === previous)) network.value = previous;
+            status.textContent = 'Network availability is rechecked before application.';
+        } catch (error) { if (current === generation) status.textContent = error.message; }
+    }
+    mode.addEventListener('change', load);
+    if (server) server.addEventListener('change', load);
+    load();
+})();
+</script>
+{% endif %}

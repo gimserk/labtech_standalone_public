@@ -1,0 +1,26 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Checkmk monitoring verification{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3">
+<a href="{% url 'cybercity_enrollment' city.id %}">Monitoring enrollment</a>
+<h1 class="h3">Verify monitoring — {{ machine }}</h1>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if report %}
+<p>Expected host configuration observed: {{ report.details.name }} · {{ report.details.address }} · {{ report.details.folder }}.</p>
+<p>Site-wide pending change count: {{ report.pending.count }}. No changes have been activated by LabTech.</p>
+<p>Use the dedicated Checkmk interface to discover services, review all pending changes and activate approved changes. Verify the agent identity and agent connection independently.</p>
+<form method="post" action="{% url 'cybercity_checkmk_discovery_preview' city.id %}">{% csrf_token %}<input type="hidden" name="machine_id" value="{{ machine.pk }}"><button class="btn btn-outline-primary">Review single-host discovery</button></form>
+<h2 class="h5">Recently checked service observations (sample)</h2>
+<table class="table"><thead><tr><th>Service</th><th>State</th><th>Last check (Unix time)</th></tr></thead>
+<tbody>{% for service in report.services %}<tr><td>{{ service.service }}</td><td>{{ service.state }}</td><td>{{ service.last_check }}</td></tr>{% empty %}<tr><td colspan="3">No eligible recent checks.</td></tr>{% endfor %}</tbody></table>
+{% if token %}
+<form method="post" action="{% url 'cybercity_checkmk_verify_save' city.id %}">{% csrf_token %}
+<input type="hidden" name="token" value="{{ token }}">
+<label><input type="checkbox" name="confirmation" value="yes" required> I independently verified the dedicated site, machine identity and monitoring connection, and reviewed service discovery and activation.</label>
+<button class="btn btn-primary d-block mt-2">Save SOC mapping</button>
+</form>
+{% else %}<p role="status">Mapping blocked until no pending site changes and at least one recent checked service are observed.</p>{% endif %}
+<p>Recent service observations do not prove complete discovery, healthy agents or cryptographic host identity.</p>
+{% endif %}
+</div>
+{% endblock %}

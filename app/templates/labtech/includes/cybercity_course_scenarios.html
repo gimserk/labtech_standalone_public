@@ -1,0 +1,19 @@
+{% if scenarios %}
+<section class="card shadow-sm border-0 mb-4" aria-labelledby="cybercity-assignment-heading">
+    <div class="card-header fw-bold" id="cybercity-assignment-heading">Cyber City investigation exercises</div>
+    <div class="card-body">
+        <p class="small text-body-secondary">Open your assigned exercise, review evidence and complete the investigation report. Submit any required files separately on this course assignment.</p>
+        <p class="small"><strong>Course file submission:</strong> {{ submission_status }}</p>
+        {% for scenario in scenarios %}
+        <div class="border rounded p-3 mb-2">
+            <h3 class="h6">{{ scenario.title }}</h3>
+            <p class="small">{{ scenario.city.name }} · {{ scenario.team.name }}</p>
+            <p class="small"><strong>Investigation:</strong> {{ scenario.progress_label }}</p>
+            <a class="btn btn-outline-primary btn-sm" href="{% url 'cybercity_soc_investigation' scenario.city_id scenario.pk %}">Open investigation</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_soc_student_event_feed' scenario.city_id scenario.pk %}">Evidence feed</a>
+            <a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_soc_analyst_workspace' scenario.city_id %}">Analyst workspace</a>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

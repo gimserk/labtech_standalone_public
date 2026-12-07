@@ -1,0 +1,49 @@
+{% extends "labtech/generic_base.html" %}
+{% block labtech_title %}Operations — {{ city.name }}{% endblock %}
+{% block labtech_extra_head %}
+<style>
+.cc-ops .ops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.75rem}
+.cc-ops .ops-tile{border:1px solid var(--lt-border);background:var(--lt-surface);border-radius:.6rem;padding:1rem}
+.cc-ops .ops-number{font-size:1.8rem;font-weight:700;font-variant-numeric:tabular-nums}
+.cc-ops .ops-links{display:flex;flex-wrap:wrap;gap:.5rem}
+.cc-ops .ops-muted{color:var(--lt-muted)}
+</style>
+{% endblock %}
+{% block labtech_content %}
+<div class="container-fluid py-3 cc-ops">
+<a href="{% url 'cybercity_detail' city.pk %}">Back to city management</a>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 my-3">
+<div><h1 class="h3 mb-1">{{ city.name }} Operations</h1>
+<p class="ops-muted mb-0">Database snapshot at {{ summary.as_of|date:"M d, Y H:i:s T" }}. Recorded status is not independently verified live availability.</p></div>
+<a class="btn btn-outline-primary" href="{% url 'cybercity_operations' city.pk %}">Refresh recorded status</a>
+</div>
+<div class="ops-grid mb-3">
+<div class="ops-tile"><h2 class="h6">Building VMs</h2><div class="ops-number">{{ summary.machines.running }} / {{ summary.machines.total }}</div><p class="mb-0 ops-muted">Recorded running · {{ summary.buildings }} buildings</p></div>
+<div class="ops-tile"><h2 class="h6">ESP32 devices</h2><div class="ops-number">{{ summary.devices.recent }} / {{ summary.devices.total }}</div><p class="mb-0 ops-muted">Recent firmware self-reports (15 min)</p></div>
+<div class="ops-tile"><h2 class="h6">Unresolved SOC alerts</h2><div class="ops-number">{{ summary.alerts }}</div><p class="mb-0 ops-muted">Open or acknowledged</p></div>
+<div class="ops-tile"><h2 class="h6">Local reservations</h2><div class="ops-number">{{ summary.reservations }}</div><p class="mb-0 ops-muted">{{ summary.expired_reservations }} expired · {{ summary.machines.assigned }} assigned VMs</p></div>
+<div class="ops-tile"><h2 class="h6">Maintenance claims</h2><div class="ops-number">{{ summary.machines.maintenance }}</div><p class="mb-0 ops-muted">Recorded claims, not necessarily failed</p></div>
+<div class="ops-tile"><h2 class="h6">Monitor attention</h2><div class="ops-number">{{ summary.machines.monitor_attention }}</div><p class="mb-0 ops-muted">Enabled monitors: stale, missing or error</p></div>
+</div>
+<section class="ops-tile mb-3"><h2 class="h5">Operations shortcuts</h2>
+<div class="ops-links">
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_detail' city.pk %}">City management</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_soc_dashboard' city.pk %}">SOC dashboard</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_recovery_inventory' city.pk %}">Recovery inventory</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_enrollment' city.pk %}">Agent enrollment</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_visualizer' city.pk %}">Physical city map</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_course_machine_assignments' city.pk %}">Course assignments</a>
+<a class="btn btn-outline-secondary btn-sm" href="{% url 'cybercity_acceptance' city.pk %}">Acceptance review</a>
+</div></section>
+<section class="ops-tile mb-3"><h2 class="h5">Infrastructure services</h2>
+<div class="table-responsive"><table class="table mb-0"><thead><tr><th>Role</th><th>VMID</th><th>Recorded status</th><th>Review</th></tr></thead><tbody>
+{% for service in summary.services %}<tr><td>{{ service.role }}</td><td>{{ service.vmid|default_if_none:"Unassigned" }}</td><td>{{ service.status|default:"Unknown" }}</td><td>{% if service.attention %}Recorded error — inspect{% else %}No recorded error{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="ops-tile"><h2 class="h5">Machines requiring review</h2>
+<p class="ops-muted small">Up to 100 machines with maintenance claims, nonstandard power state or monitoring issues. Counts overlap. Poll freshness threshold: 2 minutes.</p>
+<div class="table-responsive"><table class="table mb-0"><thead><tr><th>Building</th><th>Machine</th><th>State</th><th>Maintenance</th><th>Last monitor poll</th></tr></thead><tbody>
+{% for machine in summary.attention_machines %}<tr><td><a href="{% url 'cybercity_building_detail' city.pk machine.building_id %}">{{ machine.building.name }}</a></td><td>{{ machine.name }}</td><td>{{ machine.status }}</td><td>{{ machine.maintenance_operation|default:"None" }}</td><td>{% if machine.monitor_enabled %}{{ machine.monitor_last_polled_at|date:"M d, H:i:s T"|default:"Never" }}{% if machine.monitor_last_error %} — error{% endif %}{% else %}Disabled{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">No machines match these recorded attention criteria.</td></tr>{% endfor %}
+</tbody></table></div></section>
+</div>
+{% endblock %}
